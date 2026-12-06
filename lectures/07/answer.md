@@ -75,24 +75,24 @@
 
 <!-- 基礎・実装・発展1・発展2の順に進め、できたところまで書いて提出します。 -->
 
-- どこまで進んだか：基礎 
-- やったこと：演習（STEP 1〜5）で、AWS にチャットアプリを Terraform でデプロイし、ログイン・質問・ログ・ログイン前の API を確かめた。そのあと、基礎の記録として、公開範囲・構成・月額試算を調べた。
+- どこまで進んだか：基礎 / 実装
+- やったこと：演習（STEP 1〜5）で、AWS にチャットアプリを Terraform でデプロイし、ログイン・質問・ログ・ログイン前の API を確かめた。基礎の記録として、公開範囲・構成・月額試算を調べた。実装として、使うモデルを 1 か所だけ変えて再デプロイし、同じ質問で前後を比べ、そのあと元に戻した。
 - 基礎の記録（動作・公開範囲・構成・月額試算。実装・発展1・発展2 は下の欄に書きます）：
   - 動作：画面からログインして質問を送ると、回答が返った。Lambda のログでは、使ったモデルは us.amazon.nova-lite-v1:0、入力 10 tokens・出力 73 tokens（合計 83）、実行時間は約 2.86 秒（Duration 2859.65 ms）だった（2026-12-06 05:32 UTC ごろ）。
   - 公開範囲：画面の URL は、シークレットウィンドウで開くとログイン画面（Email・Password・Sign in）が表示されるので、URL を知っていればログイン画面までは誰でも開ける。ログインできるのは、設定（allowed_emails）に書いた 1 つのアドレスだけ。画面の見える範囲に Create Account はなく、手順書でも画面からのサインアップはできない設定。ログインせずに API を直接呼ぶと、curl の結果は 401 だった。
   - 構成：画面の配信は CloudFront（aws_cloudfront_distribution.website）、画面ファイルの保存は S3（aws_s3_bucket.website と aws_s3_object）、認証は Cognito（aws_cognito_user_pool.chatbot ほか）、API の入口は API Gateway（aws_api_gateway_rest_api.chatbot、Cognito の認証つき）、アプリの処理は Lambda（aws_lambda_function.chat）、回答の生成は Bedrock（作るものではなく、呼び出す権限 aws_iam_role_policy.chat_lambda_bedrock と環境変数 MODEL_ID で指定）、ログは CloudWatch Logs（aws_cloudwatch_log_group.chat_lambda）。terraform state list で確かめた。
   - 月額試算（推論のみ）：1 か月 20,000 回（利用者 100 人 × 1 日 10 回 × 20 日と仮定）。1 回の入力 10・出力 73 tokens（STEP 5 のログの値）。単価は、入力 $0.06・出力 $0.24（100 万トークンあたり）。公式の料金ページは Nova 2 Lite の表記だけで、今回使う最初の版の Nova Lite は確認できなかったため、講義資料の単価を使った。計算は、入力 0.2 百万 × 0.06 ＋ 出力 1.46 百万 × 0.24 ＝ 約 $0.36 / 月。会話の履歴が入力に含まれると増える（講義資料の例の入力 2,000・出力 500 tokens なら、同じ 20,000 回で $4.80 / 月）。Lambda・API Gateway・CloudFront・S3・CloudWatch Logs の料金は含めていない。
 - AI ツールを使った箇所と、自分で確かめた範囲：手順の進め方や、結果の読み方の案内に AI（Claude）を使った。コマンドの実行、ログインや質問、ログ・plan・apply の結果の確認は、自分の環境で行った。月額試算の単価は、公式ページで確認できなかったため、講義資料の値を使った。
-- 気づき・疑問：公式の料金ページが Nova 2 Lite の表記になっていて、今使っている最初の版の Nova Lite の単価を確かめられなかった。古い版の単価は、どこで確認できるのか知りたい。会話を続けると入力が増えるので、月額は利用の仕方で大きく変わると思った。
+- 気づき・疑問：公式の料金ページが Nova 2 Lite の表記になっていて、今使っている最初の版の Nova Lite の単価を確かめられなかった。古い版の単価は、どこで確認できるのか知りたい。会話を続けると入力が増えるので、月額は利用の仕方で大きく変わると思った。実装では、画面が会話の履歴を毎回 AI に送っていて、会話をクリアしないと入力が 10 tokens から 97 tokens に増え、「すでに答えた」という返事になることを、ログで確かめられた。同じ nova-lite・同じ質問でも、出力が 73 tokens のときと 148 tokens のときがあり、回答は毎回同じにならないと分かった。そのため、モデルを変えたときの出力の差が、モデルの違いによるものなのか、毎回のばらつきなのかは、1 回ずつの測定では分からない。実行時間も、起動直後かどうかで大きく変わるので、比べるときは条件をそろえる必要があると思った。terraform.tfvars は Git に入っていないので、git restore では戻らず、手で書き直す必要があった。疑問は、モデルの違いによる差を確かめるには、何回くらい測ればよいのか知りたい。
 
 ### 実装 の記録
 
 <!-- 実装まで進んだら書きます。 -->
 
-- 変更したところと理由：
-- plan の差分（最後の行と、変わるリソース）：
-- 変更の前後の結果（同じ質問での違い）：
-- 戻し方と、戻した結果：
+- 変更したところと理由：simplechat/terraform/terraform.tfvars の model_id を、us.amazon.nova-lite-v1:0 から us.amazon.nova-micro-v1:0 に変えた（1 か所だけ）。理由は、1 か所の変更で、同じ質問への回答・トークン数・実行時間がどう変わるかを確かめるため。
+- plan の差分（最後の行と、変わるリソース）：最後の行は `Plan: 0 to add, 1 to change, 0 to destroy.`。変わるリソースは aws_lambda_function.chat（`will be updated in-place`）で、環境変数 MODEL_ID が `us.amazon.nova-lite-v1:0` から `us.amazon.nova-micro-v1:0` に変わる。削除と置き換えはなかった。
+- 変更の前後の結果（同じ質問での違い）：質問は「こんにちは。日本の首都はどこですか？」で、画面の「会話をクリア」で会話を空にしてから送った。変更前（nova-lite）は、入力 10・出力 73 tokens、Duration 2859.65 ms（起動直後で Init Duration 377.75 ms あり）。変更後（nova-micro）は、入力 10・出力 63 tokens、Duration 562.38 ms（起動済みの呼び出し）。回答の文章は、どちらも「日本の首都は東京」だが、文面は違った。変更後の 1 回目は、会話をクリアせずに同じ質問をしたため、会話の履歴が入力に含まれ、入力が 97 tokens に増え、「すでに答えた」という返事になった。実行時間の差には、起動直後かどうかの違いも含まれる。各条件 1 回ずつの測定なので、モデルの優劣は決められない。
+- 戻し方と、戻した結果：terraform.tfvars は Git に入っていないので、git restore では戻らない。model_id を手で us.amazon.nova-lite-v1:0 に書き直し、terraform plan で `Plan: 0 to add, 1 to change, 0 to destroy.`（MODEL_ID が nova-micro から nova-lite に戻る）を確かめてから、terraform apply で適用した。画面から同じ質問をして、ログに `Using model: us.amazon.nova-lite-v1:0` と出たことで、元に戻ったことを確かめた。戻したあと、同じ nova-lite・同じ質問でも、出力は 148 tokens になり、回答の長さは前回（73 tokens）と違った。
 
 ### 発展1 の記録
 
